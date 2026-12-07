@@ -77,8 +77,92 @@ export function filterJobResults(rawList: any[], options: { excludeFeatured?: bo
     return rawList.filter((job: any) => job.jobType !== 1);
 }
 
+export function formatAppearDate(raw?: string): string {
+    if (!raw) return '';
+    const s = String(raw).trim();
+    if (/^\d{8}$/.test(s)) {
+        return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    }
+    return s;
+}
+
+export function normalizeSearchResponse(
+    apiData: any,
+    args: SearchInput,
+    areaUnknown: string[] = []
+) {
+    const keyword = args.keyword;
+    const pageNum = args.page || 1;
+
+    // 若 104 判定關鍵字是公司名，回傳引導提示
+    if (apiData?.metadata?.companyKeyword) {
+        return {
+            keyword,
+            hint: `104 系統判定「${keyword}」為公司名稱。建議改用 job104_search_companies 查詢該公司，或使用 job104_get_company_detail 深入搜尋該公司開放之職缺。`,
+            page: pageNum,
+            totalPages: 0,
+            total: 0,
+            results: []
+        };
+    }
+
+    const rawList = apiData?.data?.list || apiData?.data || [];
+    const validRawList = filterJobResults(rawList, { excludeFeatured: args.excludeFeatured });
+
+    const jobs = validRawList.map((job: any) => {
+        const slug = job.link?.job
+            ? job.link.job.replace(/^.*\/job\//, '').split(/[?#]/)[0]
+            : (job.jobNo ? Number(job.jobNo).toString(36) : '');
+        const remoteCode = Number(job.remoteWorkType ?? 0);
+        const remoteWorkType: 'none' | 'full' | 'partial' =
+            remoteCode === 1 ? 'full' : remoteCode === 2 ? 'partial' : 'none';
+
+        return {
+            jobId: slug,
+            title: job.jobName || '',
+            company: job.custName || '',
+            salary: job.salaryDesc || ((job.salaryLow && job.salaryLow > 0)
+                ? (job.salaryHigh >= 9999999
+                    ? `月薪 ${Math.round(job.salaryLow / 10000)} 萬以上`
+                    : `月薪 ${Math.round(job.salaryLow / 10000)}～${Math.round(job.salaryHigh / 10000)} 萬`)
+                : '薪資面議'),
+            location: job.jobAddrNoDesc || '',
+            appearDate: formatAppearDate(job.appearDate),
+            remoteWorkType,
+            description: job.description || '',
+            link: job.link?.job ? (job.link.job.startsWith('http') ? job.link.job : `https:${job.link.job}`) : (slug ? `https://www.104.com.tw/job/${slug}` : ''),
+            skills: (job.pcSkills || []).map((s: any) => s.description).filter(Boolean),
+            applyRange: parseApplyRange(job.analysisType).label,
+            isSaved: Boolean(job.isSave ?? job.isSaved),
+            isApplied: Boolean(job.isApplied),
+            hrActiveStatus: job.interactionRecord?.lastCustReplyDesc || job.interactionRecord?.lastProcessedResumeDesc || '',
+            isFeatured: job.jobType === 1
+        };
+    });
+
+    const total =
+        apiData?.metadata?.pagination?.total ??
+        apiData?.data?.totalCount ??
+        apiData?.metadata?.total ??
+        jobs.length;
+    const totalPages =
+        apiData?.metadata?.pagination?.lastPage ??
+        apiData?.data?.totalPage ??
+        (total > 0 ? Math.ceil(total / 20) : 0);
+
+    return {
+        keyword,
+        ...(args.location ? { location: args.location } : {}),
+        ...(areaUnknown.length ? { warning: `已忽略無法辨識的地點：${areaUnknown.join('、')}` } : {}),
+        page: pageNum,
+        totalPages,
+        total,
+        results: jobs
+    };
+}
+
 export async function searchJobs(args: SearchArgs) {
-    const { keyword, location, page: pageNum, excludeFeatured } = args;
+    const { location } = args;
 
     const area = location ? resolveAreaCodes(location) : null;
     if (area && !area.codes) {
@@ -87,7 +171,7 @@ export async function searchJobs(args: SearchArgs) {
         };
     }
 
-    const browserPage = await getBrowserPage(false);
+    const browserPage = await getBrowserPage();
     const searchUrl = buildSearchUrl(args, area?.codes);
 
     console.error(`[Search] Navigating to ${searchUrl}`);
@@ -105,46 +189,5 @@ export async function searchJobs(args: SearchArgs) {
         return { error: `無法取得職缺資料：${(e as Error).message}` };
     }
 
-    // 若 104 判定關鍵字是公司名，回傳引導提示
-    if (apiData.metadata?.companyKeyword) {
-        return {
-            keyword,
-            hint: `104 系統判定「${keyword}」為公司名稱。建議改用 job104_search_companies 查詢該公司，或使用 job104_get_company_detail 深入搜尋該公司開放之職缺。`,
-            results: []
-        };
-    }
-
-    const rawList = apiData.data?.list || apiData.data || [];
-    const validRawList = filterJobResults(rawList, { excludeFeatured });
-
-    const jobs = validRawList.map((job: any) => {
-        const slug = job.link?.job
-            ? job.link.job.replace(/^.*\/job\//, '').split(/[?#]/)[0]
-            : (job.jobNo ? Number(job.jobNo).toString(36) : '');
-        return {
-            jobId: slug,
-            title: job.jobName || '',
-            company: job.custName || '',
-            salary: job.salaryDesc || ((job.salaryLow && job.salaryLow > 0)
-                ? (job.salaryHigh >= 9999999
-                    ? `月薪 ${Math.round(job.salaryLow / 10000)} 萬以上`
-                    : `月薪 ${Math.round(job.salaryLow / 10000)}～${Math.round(job.salaryHigh / 10000)} 萬`)
-                : '薪資面議'),
-            location: job.jobAddrNoDesc || '',
-            description: job.description || '',
-            link: job.link?.job ? (job.link.job.startsWith('http') ? job.link.job : `https:${job.link.job}`) : (slug ? `https://www.104.com.tw/job/${slug}` : ''),
-            skills: (job.pcSkills || []).map((s: any) => s.description),
-            applyRange: parseApplyRange(job.analysisType).label,
-            isFeatured: job.jobType === 1
-        };
-    });
-
-    return {
-        keyword,
-        ...(location ? { location } : {}),
-        ...(area?.unknown.length ? { warning: `已忽略無法辨識的地點：${area.unknown.join('、')}` } : {}),
-        page: pageNum,
-        total: apiData.metadata?.total || jobs.length,
-        results: jobs
-    };
+    return normalizeSearchResponse(apiData, args, area?.unknown || []);
 }

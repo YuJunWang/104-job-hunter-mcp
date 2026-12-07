@@ -1,4 +1,4 @@
-import { buildSearchUrl, filterJobResults, SearchArgsSchema } from '../tools/search';
+import { buildSearchUrl, filterJobResults, SearchArgsSchema, normalizeSearchResponse, formatAppearDate } from '../tools/search';
 import { waitForJsonResponseDuringGoto } from '../browser';
 
 function assert(condition: boolean, message: string) {
@@ -104,6 +104,61 @@ async function runTests() {
     );
     assert(resultB?.status === 200 && resultB?.data?.[0]?.jobName === "AI Engineer", "Case B: should resolve with parsed JSON");
     assert(mockPageB.listeners.length === 0, "Case B: response listener must be removed after successful response");
+
+    // 5. normalizeSearchResponse pagination & enriched signals (verified 2026-12-07 104 search API)
+    assert(formatAppearDate("20261201") === "2026-12-01", "YYYYMMDD appearDate formatted to YYYY-MM-DD");
+    const mockSearchApi = {
+        metadata: {
+            pagination: {
+                count: 22,
+                currentPage: 1,
+                lastPage: 150,
+                total: 1001
+            }
+        },
+        data: [
+            {
+                jobNo: "15491296",
+                jobName: "AI知識庫工程師",
+                custName: "致力科技股份有限公司",
+                salaryLow: 60000,
+                salaryHigh: 9999999,
+                jobAddrNoDesc: "台北市內湖區",
+                appearDate: "20261207",
+                remoteWorkType: 2,
+                description: "建置 RAG 與知識庫",
+                link: { job: "//www.104.com.tw/job/9815s?jobsource=index_s" },
+                pcSkills: [{ description: "Python" }, { description: "Claude" }],
+                analysisType: 3,
+                jobType: 0,
+                isSave: true,
+                isApplied: false,
+                interactionRecord: { lastCustReplyDesc: "14 分鐘前聯絡過求職者" }
+            },
+            {
+                jobNo: "9999999",
+                jobName: "置頂廣告專櫃人員",
+                custName: "精品廣告",
+                jobType: 1
+            }
+        ]
+    };
+
+    const normSearch = normalizeSearchResponse(mockSearchApi, {
+        keyword: "AI 工程師",
+        location: "台北市",
+        page: 1,
+        excludeFeatured: true
+    });
+
+    assert(normSearch.total === 1001, `Expected pagination.total 1001, got ${normSearch.total}`);
+    assert(normSearch.totalPages === 150, `Expected pagination.lastPage 150, got ${normSearch.totalPages}`);
+    assert(normSearch.results.length === 1, "Featured ad filtered out");
+    assert(normSearch.results[0].jobId === "9815s", "jobId slug extracted");
+    assert(normSearch.results[0].appearDate === "2026-12-07", "appearDate normalized");
+    assert(normSearch.results[0].remoteWorkType === "partial", "remoteWorkType 2 -> partial");
+    assert(normSearch.results[0].isSaved === true && normSearch.results[0].isApplied === false, "isSaved/isApplied mapped");
+    assert(normSearch.results[0].hrActiveStatus === "14 分鐘前聯絡過求職者", "hrActiveStatus mapped");
 
     console.log("✅ All Search Filter Tests Passed!");
 }
