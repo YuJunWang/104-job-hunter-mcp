@@ -73,6 +73,7 @@
      - 遠端工作可帶入 `remote: 'full' | 'partial' | 'any'`。
 3. **靜默比對過濾 (Silent Filtering)**：
    - 拒絕把 20 筆搜尋結果原封不動倒出來。
+   - `job104_search` 會回傳準確的 `total` / `totalPages`、更新日期（`appearDate`）、遠端型態（`remoteWorkType`）與 HR 回覆活躍狀態（`hrActiveStatus`），可優先挑選近期更新且 HR 活躍回覆的活水職缺。
    - 在背景逐筆對照 `MY_PROFILE.md`，自動排除：薪資低於底線、踩到排斥紅線、技能樹明顯不符者。
 4. **輸出精選 Markdown 表格**：篩選出最優的 3~5 筆職缺，以表格呈現：
    | 職缺名稱 | 公司名稱 | 薪資待遇 | 地點 | 應徵區間 | 核心匹配點與優勢 |
@@ -120,7 +121,7 @@
 *適用於：人類決定應徵特定職缺，進入推薦信起草與代填階段。*
 
 #### Step 1. 職缺剖析與客觀落差診斷
-- 呼叫 `job104_get_details(job_url)` 取得完整 JD。
+- 呼叫 `job104_get_details(job_url)` 取得完整 JD（含 `specialties` 擅長工具、`skills` 工作技能、`edu` 學歷、`workExp` 年資、`otherConditions` 加分條件與完整 `workPlace`）。
 - 對比 `MY_PROFILE.md` 與劇本 D 的競爭情報，誠實條列「契合優勢」與「潛在落差」。絕不硬拗無中生有的經歷。
 
 #### Step 2. 起草極致量化自薦信 (Battle-Tested 4-Point Spec)
@@ -152,7 +153,7 @@
 - 提供 `screenshot_path` 截圖，提醒人類檢查字數、版面與履歷選擇。
 - 若需調整內容，回到 Step 3 修改 `cover_letter_text` 後再跑一次 `dry_run: true`。
 - 人類確認預覽無誤後，以 `dry_run: false` 再呼叫一次 `job104_prepare_application`，保留應徵視窗讓人類操作。此模式不會截圖。
-- 視窗開著時，**不要再呼叫其他 `job104_*` 工具**：所有工具共用同一個瀏覽器分頁，再呼叫會把應徵視窗導走。
+- `dry_run: false` 會開啟**獨立的專用應徵分頁**（與背景查詢分頁隔離），避免後續查詢工具覆蓋已開啟的應徵視窗；但在人類完成送出前，仍**不可呼叫 `job104_reload_server`**（會關閉整個瀏覽器）。
 - **安全邊界承諾**：Agent 任務在此結束，**嚴禁點擊最後的「確認送出」**。由人類在 Chrome 視窗內親手點擊送出。
 
 ---

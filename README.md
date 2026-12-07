@@ -3,7 +3,7 @@
 > 透過 MCP (Model Context Protocol) 讓 AI 直接接管 104 人力銀行的繁瑣操作。  
 > 專注於精準過濾、深度調研、競爭者情報反推與客製自薦信代填，拒絕無意義的亂槍打鳥。
 
-[![Version](https://img.shields.io/badge/version-1.2.1-blue.svg)](https://github.com/YuJunWang/104-job-hunter-mcp)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/YuJunWang/104-job-hunter-mcp)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0.0-339933?logo=node.js)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.x-3178C6?logo=typescript)](https://www.typescriptlang.org/)
 [![Playwright](https://img.shields.io/badge/Playwright-1.62-45BA4B?logo=playwright)](https://playwright.dev/)
@@ -83,7 +83,7 @@ AI 抓回搜尋結果後，不會一股腦把十幾頁列表倒給你。它會�
 - 🔒 **本地優先 (Local-First)**：
   - 100% 在你本機運作，不對外傳輸帳號密碼或個人資料。
   - 登入使用獨立的本機 Chrome Profile，完全由你在官方頁面操作，免除重複登入困擾。
-- 🚦 **併發互斥與生命週期防護**：內建 `runExclusive` 佇列互斥鎖、導航監聽器防洩漏保護（`waitForJsonResponseDuringGoto`）、統一錯誤邊界（`executeToolSafely`），並在 MCP 斷線時自動釋放 Chrome Profile 鎖定，杜絕殭屍進程。
+- 🚦 **併發互斥、分頁隔離與生命週期防護**：內建 `runExclusive` 佇列互斥鎖、專用應徵分頁隔離（`TabCoordinator` 確保背景查詢不覆蓋人類審閱中的 HITL 應徵視窗）、導航監聽器防洩漏保護（`waitForJsonResponseDuringGoto`）、統一錯誤邊界（`executeToolSafely`），支援 `JOB104_HEADLESS=true` 背景靜默查詢，並在發生 Profile 鎖定衝突時安全自動復原。
 
 ---
 
@@ -119,7 +119,7 @@ git clone https://github.com/YuJunWang/104-job-hunter-mcp.git
 cd 104-job-hunter-mcp
 npm install
 npm run check    # 💡 檢查本機環境與 Chrome 是否就緒
-npm test         # 🧪 執行 6 組單元測試套件
+npm test         # 🧪 執行 8 組單元測試套件
 npm run build
 ```
 
@@ -137,11 +137,15 @@ npx tsx src/login.ts
   "mcpServers": {
     "104-job-hunter": {
       "command": "node",
-      "args": ["D:\\your-path\\104-job-hunter-mcp\\build\\index.js"]
+      "args": ["D:\\your-path\\104-job-hunter-mcp\\build\\index.js"],
+      "env": {
+        "JOB104_HEADLESS": "false"
+      }
     }
   }
 }
 ```
+> 若希望背景查詢（搜尋、讀詳情、競爭分析）不彈出視窗，可將 `JOB104_HEADLESS` 設為 `"true"`；執行正式投遞前（`dry_run: false`）仍會自動開啟可見分頁供人類確認。
 
 ### 4. 設定 AI 腦袋
 1. 複製根目錄的 `MY_PROFILE.example.md`，命名為 `MY_PROFILE.md`。
@@ -183,10 +187,10 @@ npx tsx src/login.ts
 │   │   ├── area.ts       # 104 官方台灣縣市 Area Code 雙向對照工具
 │   │   └── applyAnalysis.ts # 應徵者人數精算反推（含維度總和約束）與多維度正規化
 │   ├── tools/            # 8 個工具模組（共提供 10 組核心業務工具）
-│   └── __tests__/        # 6 組單元測試套件與 runAllTests.ts 測試運行器
+│   └── __tests__/        # 8 組單元測試套件與 runAllTests.ts 測試運行器
 ├── AGENTS.md             # AI 操作手冊（含去 AI 寫作原則、競爭情報分析與 4 步投遞 SOP）
 ├── MY_PROFILE.example.md # 求職分身設定檔範本
-└── package.json          # v1.2.1
+└── package.json          # v1.3.0
 ```
 
 ---
