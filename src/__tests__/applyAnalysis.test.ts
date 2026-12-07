@@ -90,6 +90,29 @@ async function runTests() {
     assert(emptyNormalized.total === null, "Empty stats for rangeCode 1 should not assume total = 0");
     assert(emptyNormalized.totalBasis === 'unknown', "Empty stats for rangeCode 1 should have totalBasis 'unknown'");
 
+    // Range 0 and string range codes (returned by /api/companies/{code}/jobs for 0-applicant jobs)
+    assert(parseApplyRange(0).label === "0~5 人" && parseApplyRange(0).min === 0 && parseApplyRange(0).max === 5, "range 0 should map to 0~5 人");
+    assert(parseApplyRange("2" as any).label === "6~10 人", "numeric string range '2' should map to 6~10 人");
+
+    // Floating-point drift normalization (e.g. 26.310000000000002 -> 26.31)
+    const floatRaw = {
+        edu: { "0": { eduName: "大學", count: 0, percent: "68.42" }, "1": { eduName: "博碩士", count: 0, percent: "31.58" }, total: 0 },
+        yearRange: {},
+        exp: {},
+        language: {
+            "0": {
+                langName: "日文",
+                percent: 26.310000000000002,
+                level: { "0": { levelName: "略懂", percent: "21.05" }, "1": { levelName: "中等", percent: "5.26" } }
+            }
+        },
+        major: {},
+        skill: {},
+        certificate: {}
+    };
+    const normFloat = normalizeApplyAnalysis(floatRaw, { jobId: "9815s", jobNo: 15491296, rangeCode: 3 });
+    assert(normFloat.language[0].percent === 26.31, `Expected rounded percent 26.31, got ${normFloat.language[0].percent}`);
+
     console.log("✅ All Applicant Analysis Tests Passed!");
 }
 

@@ -19,8 +19,16 @@ export function slugToJobNo(slug: string): number {
     return jobNo;
 }
 
-export function parseApplyRange(analysisType: number | null): { label: string; min: number; max: number } {
-    switch (analysisType) {
+export function roundPercent(value: number): number {
+    return Math.round(value * 100) / 100;
+}
+
+export function parseApplyRange(analysisType: number | string | null | undefined): { label: string; min: number; max: number } {
+    const code = analysisType === null || analysisType === undefined || analysisType === ''
+        ? null
+        : Number(analysisType);
+    switch (code) {
+        case 0:
         case 1:
             return { label: "0~5 人", min: 0, max: 5 };
         case 2:
@@ -114,7 +122,7 @@ function extractItems(group: any, nameKey: string): Array<{ name: string; percen
         if (key === 'update_time' || key === 'total') continue;
         const entry = group[key];
         if (entry && typeof entry === 'object' && entry[nameKey]) {
-            const rawPercent = parseFloat(String(entry.percent ?? 0));
+            const rawPercent = roundPercent(parseFloat(String(entry.percent ?? 0)));
             if (!isNaN(rawPercent) && rawPercent > 0) {
                 items.push({
                     name: String(entry[nameKey]).trim(),
@@ -147,13 +155,13 @@ export function normalizeApplyAnalysis(
             if (key === 'update_time' || key === 'total') continue;
             const lang = raw.language[key];
             if (lang && lang.langName) {
-                const langPercent = parseFloat(String(lang.percent ?? 0));
+                const langPercent = roundPercent(parseFloat(String(lang.percent ?? 0)));
                 const levels: Array<{ name: string; count: number | null; percent: number }> = [];
                 if (lang.level && typeof lang.level === 'object') {
                     for (const lKey of Object.keys(lang.level)) {
                         const lvl = lang.level[lKey];
                         if (lvl && lvl.levelName) {
-                            const lvlPct = parseFloat(String(lvl.percent ?? 0));
+                            const lvlPct = roundPercent(parseFloat(String(lvl.percent ?? 0)));
                             if (!isNaN(lvlPct) && lvlPct > 0) {
                                 levels.push({
                                     name: String(lvl.levelName).trim(),
@@ -206,18 +214,18 @@ export function normalizeApplyAnalysis(
     const mapCounts = (items: Array<{ name: string; percent: number }>): DimensionItem[] => {
         return items.map(item => ({
             name: item.name,
-            percent: item.percent,
+            percent: roundPercent(item.percent),
             count: total !== null ? Math.round((item.percent * total) / 100) : null
         }));
     };
 
     const finalLanguages: LanguageItem[] = languageItems.map(l => ({
         name: l.name,
-        percent: l.percent,
+        percent: roundPercent(l.percent),
         count: total !== null ? Math.round((l.percent * total) / 100) : null,
         levels: l.levels.map(lvl => ({
             name: lvl.name,
-            percent: lvl.percent,
+            percent: roundPercent(lvl.percent),
             count: total !== null ? Math.round((lvl.percent * total) / 100) : null
         }))
     }));
