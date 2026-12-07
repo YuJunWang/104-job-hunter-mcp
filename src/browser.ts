@@ -8,96 +8,185 @@ import * as path from 'path';
 import * as fs from 'fs';
 
 let context: BrowserContext | null = null;
-let page: Page | null = null;
 let currentHeadlessState: boolean | null = null;
+let tabCoordinator: TabCoordinator<Page> | null = null;
 
 // 使用專案本地的暫存 Profile，避免直接掛載使用者預設 Profile 觸發 Chrome 的安全阻擋
 const USER_DATA_DIR = process.env.CHROME_USER_DATA_DIR || path.join(__dirname, '..', '.chrome-profile');
+
+export function resolveDefaultHeadless(env: NodeJS.ProcessEnv = process.env): boolean {
+    const val = (env.JOB104_HEADLESS || '').trim().toLowerCase();
+    return val === 'true' || val === '1';
+}
+
+export function isProfileLockError(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : String(err);
+    return /ProcessSingleton|SingletonLock|profile appears to be in use|user data directory is already in use/i.test(msg);
+}
+
+export async function launchWithLockRecovery<T>(
+    launchFn: () => Promise<T>,
+    cleanLockFn: () => boolean
+): Promise<T> {
+    try {
+        return await launchFn();
+    } catch (err) {
+        if (isProfileLockError(err) && cleanLockFn()) {
+            console.error('[Browser] Detected stale profile lock on launch; cleaned SingletonLock and retrying once...');
+            return await launchFn();
+        }
+        throw err;
+    }
+}
+
+export class TabCoordinator<TPage extends { isClosed(): boolean; bringToFront?(): Promise<void> }> {
+    private workerPage: TPage | null = null;
+    private appPage: TPage | null = null;
+
+    constructor(
+        private readonly createPage: () => Promise<TPage>,
+        private readonly listPages: () => TPage[]
+    ) {}
+
+    hasOpenApplicationPage(): boolean {
+        return Boolean(this.appPage && !this.appPage.isClosed());
+    }
+
+    async getWorkerPage(initialCandidate?: TPage | null): Promise<TPage> {
+        if (this.workerPage && !this.workerPage.isClosed() && this.workerPage !== this.appPage) {
+            return this.workerPage;
+        }
+        if (initialCandidate && !initialCandidate.isClosed() && initialCandidate !== this.appPage) {
+            this.workerPage = initialCandidate;
+            return this.workerPage;
+        }
+        const reusable = this.listPages().find(p => !p.isClosed() && p !== this.appPage);
+        if (reusable) {
+            this.workerPage = reusable;
+            return this.workerPage;
+        }
+        this.workerPage = await this.createPage();
+        return this.workerPage;
+    }
+
+    async getApplicationPage(): Promise<TPage> {
+        if (this.appPage && !this.appPage.isClosed()) {
+            if (this.appPage.bringToFront) await this.appPage.bringToFront().catch(() => {});
+            return this.appPage;
+        }
+        this.appPage = await this.createPage();
+        if (this.appPage.bringToFront) await this.appPage.bringToFront().catch(() => {});
+        return this.appPage;
+    }
+
+    reset(): void {
+        this.workerPage = null;
+        this.appPage = null;
+    }
+}
 
 /**
  * 清理 Chrome profile 中殘留的 SingletonLock。
  * 當上一個 Chrome 進程異常結束時，鎖定檔案不會自動清除，
  * 導致下一次啟動時 Chrome 報錯 "Failed to create a ProcessSingleton"。
  */
-function cleanSingletonLock(): void {
+function cleanSingletonLock(): boolean {
     const lockPath = path.join(USER_DATA_DIR, 'SingletonLock');
     if (fs.existsSync(lockPath)) {
         try {
             fs.unlinkSync(lockPath);
             console.error('[Browser] Removed stale SingletonLock.');
+            return true;
         } catch (e) {
             console.error('[Browser] Failed to remove SingletonLock:', (e as Error).message);
+            return false;
         }
     }
+    return false;
 }
 
-export async function getBrowserPage(headless: boolean = false): Promise<Page> {
+async function ensureBrowserContext(headless: boolean = resolveDefaultHeadless()): Promise<BrowserContext> {
     // 檢查現有實例是否可用。若已經有開啟的 context，直接重複使用，避免頻繁重啟與 Windows ProcessSingleton 鎖定衝突
     if (context) {
         if (currentHeadlessState !== null && currentHeadlessState !== headless) {
+            if (currentHeadlessState === false && headless === true && tabCoordinator?.hasOpenApplicationPage()) {
+                console.error('[Browser] Keeping headful context active because an HITL application tab is open.');
+                return context;
+            }
             console.error(`[Browser] Headless state change requested (${currentHeadlessState} -> ${headless}). Re-launching context...`);
             await closeBrowser();
         } else {
             try {
-                if (page && !page.isClosed()) {
-                    return page;
-                }
-                // 若 page 已關閉，嘗試從 context 取得或新建頁面
-                const activePages = context.pages().filter(p => !p.isClosed());
-                if (activePages.length > 0) {
-                    page = activePages[0];
-                    return page;
-                }
-                page = await context.newPage();
-                return page;
+                context.pages();
+                return context;
             } catch (err) {
-                console.error('[Browser] Existing browser context or page is unresponsive. Re-launching...', err);
+                console.error('[Browser] Existing browser context is unresponsive. Re-launching...', err);
                 await closeBrowser();
             }
         }
     }
 
-    // 清理上次殘留的 SingletonLock（避免 Chrome 啟動失敗）
-    cleanSingletonLock();
-
     try {
         console.error(`[Browser] Launching with userDataDir: ${USER_DATA_DIR}, headless: ${headless}`);
-        context = await chromium.launchPersistentContext(USER_DATA_DIR, {
-            headless: headless,
-            channel: 'chrome', // 強制使用安裝的 Chrome
-            args: [
-                '--no-first-run',
-                '--no-default-browser-check',
-                '--disable-popup-blocking',
-                '--disable-extensions',
-                ...(headless ? [] : ['--window-size=1280,900']),
-            ],
-            viewport: headless ? { width: 1280, height: 720 } : { width: 1280, height: 850 },
-        });
+        const launchedContext = await launchWithLockRecovery(
+            () => chromium.launchPersistentContext(USER_DATA_DIR, {
+                headless: headless,
+                channel: 'chrome', // 強制使用安裝的 Chrome
+                args: [
+                    '--no-first-run',
+                    '--no-default-browser-check',
+                    '--disable-popup-blocking',
+                    '--disable-extensions',
+                    ...(headless ? [] : ['--window-size=1280,900']),
+                ],
+                viewport: headless ? { width: 1280, height: 720 } : { width: 1280, height: 850 },
+            }),
+            cleanSingletonLock
+        );
+
+        context = launchedContext;
+        tabCoordinator = new TabCoordinator<Page>(
+            () => launchedContext.newPage(),
+            () => launchedContext.pages()
+        );
 
         // 監聽 context 關閉事件（如使用者手動關閉或 Chrome crash），及時重置單例變數
-        context.on('close', () => {
+        launchedContext.on('close', () => {
             console.error('[Browser] BrowserContext has been closed. Resetting singleton state.');
             context = null;
-            page = null;
             currentHeadlessState = null;
+            tabCoordinator?.reset();
+            tabCoordinator = null;
         });
 
         currentHeadlessState = headless;
-
-        // 取得預設開啟的頁面
-        const pages = context.pages();
-        if (pages.length > 0) {
-            page = pages[0];
-        } else {
-            page = await context.newPage();
-        }
-        
-        return page;
+        return launchedContext;
     } catch (error) {
         console.error("[Browser] Failed to launch browser context. 啟動失敗，請確認是否所有該 Profile 的 Chrome 視窗都已經關閉。");
         throw error;
     }
+}
+
+async function ensureTabCoordinator(headless: boolean): Promise<{ ctx: BrowserContext; coordinator: TabCoordinator<Page> }> {
+    const ctx = await ensureBrowserContext(headless);
+    if (!tabCoordinator) {
+        tabCoordinator = new TabCoordinator<Page>(
+            () => ctx.newPage(),
+            () => ctx.pages()
+        );
+    }
+    return { ctx, coordinator: tabCoordinator };
+}
+
+export async function getBrowserPage(headless: boolean = resolveDefaultHeadless()): Promise<Page> {
+    const { ctx, coordinator } = await ensureTabCoordinator(headless);
+    const pages = ctx.pages().filter(p => !p.isClosed());
+    return coordinator.getWorkerPage(pages[0] ?? null);
+}
+
+export async function getApplicationPage(): Promise<Page> {
+    const { coordinator } = await ensureTabCoordinator(false);
+    return coordinator.getApplicationPage();
 }
 
 export async function closeBrowser(): Promise<void> {
@@ -108,8 +197,9 @@ export async function closeBrowser(): Promise<void> {
             console.error('[Browser] Error while closing context:', (e as Error).message);
         } finally {
             context = null;
-            page = null;
             currentHeadlessState = null;
+            tabCoordinator?.reset();
+            tabCoordinator = null;
         }
     }
 }

@@ -1,4 +1,4 @@
-import { getBrowserPage } from '../browser';
+import { getApplicationPage, getBrowserPage } from '../browser';
 import { z } from 'zod';
 import * as path from 'path';
 import { normalizeJobUrl, isJobContentApiUrl } from '../utils/url';
@@ -21,7 +21,7 @@ export async function prepareApplication(args: ApplyArgs) {
     }
     const { jobId, jobUrl } = normalized;
 
-    const page = await getBrowserPage(false);
+    const page = dry_run ? await getBrowserPage() : await getApplicationPage();
     let apiIsApplied: boolean | null = null;
 
     try {
