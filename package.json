@@ -14,7 +14,7 @@
     "dev": "tsx src/index.ts"
   },
   "keywords": [],
-  "author": "",
+  "author": "Yu-Jun Wang",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {

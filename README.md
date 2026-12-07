@@ -197,3 +197,11 @@ npx tsx src/login.ts
 善用 AI 替你過濾雜訊、診斷競爭態勢、填寫繁瑣表單，把時間和精力省下來，留給真正與未來主管、團隊交流的關鍵時刻。
 
 希望這個專案能幫你少走一點冤枉路，順利找到合適的位置。
+
+---
+
+## 📄 授權條款 (License)
+
+本專案採用 [ISC License](./LICENSE) 釋出，詳細條款請參閱根目錄的 [`LICENSE`](./LICENSE) 檔案。
+
+Copyright © 2026 Yu-Jun Wang
