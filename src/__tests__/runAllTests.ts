@@ -5,8 +5,10 @@ const testFiles = [
     'src/__tests__/url.test.ts',
     'src/__tests__/applyAnalysis.test.ts',
     'src/__tests__/applyAnalysisTool.test.ts',
+    'src/__tests__/details.test.ts',
     'src/__tests__/search.test.ts',
     'src/__tests__/company.test.ts',
+    'src/__tests__/browserTabIsolation.test.ts',
     'src/__tests__/serverLifecycle.test.ts'
 ];
 

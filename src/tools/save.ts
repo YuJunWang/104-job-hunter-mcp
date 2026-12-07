@@ -1,18 +1,22 @@
 import { z } from 'zod';
 import { fetchIn104 } from '../browser';
-import { extractJobId, extractCompanyId } from '../utils/url';
+import { extractCompanyId, resolveJobInput, resolveCompanyInput } from '../utils/url';
 
 export const SaveJobArgsSchema = z.object({
-    jobInput: z.string().describe("職缺代碼或是職缺網址。例如 '796uv' 或 'https://www.104.com.tw/job/796uv'")
+    jobInput: z.string().min(1).optional().describe("職缺代碼或是職缺網址。例如 '796uv' 或 'https://www.104.com.tw/job/796uv'"),
+    job_url: z.string().min(1).optional().describe("jobInput 的別名，支援 104 職缺網址或代碼"),
+    jobUrlOrId: z.string().min(1).optional().describe("jobInput 的別名，支援 104 職缺網址或代碼"),
+    jobId: z.string().min(1).optional().describe("jobInput 的別名，支援 104 職缺代碼")
 });
 
 export type SaveJobArgs = z.infer<typeof SaveJobArgsSchema>;
 
 export async function saveJob(args: SaveJobArgs) {
-    const jobCode = extractJobId(args.jobInput);
-    if (!jobCode) {
+    const normalized = resolveJobInput(args);
+    if (!normalized) {
         throw new Error("無法解析職缺代碼，請確認輸入是否為正確的 104 職缺網址或代碼。");
     }
+    const jobCode = normalized.jobId;
 
     console.error(`[Save Job] Resolving company for job: ${jobCode}`);
 
@@ -69,13 +73,15 @@ export async function saveJob(args: SaveJobArgs) {
 
 
 export const SaveCompanyArgsSchema = z.object({
-    companyInput: z.string().describe("公司代碼或是公司網址。例如 '1a2x6bmutz' 或 'https://www.104.com.tw/company/1a2x6bmutz'")
+    companyInput: z.string().min(1).optional().describe("公司代碼或是公司網址。例如 '1a2x6bmutz' 或 'https://www.104.com.tw/company/1a2x6bmutz'"),
+    company_url: z.string().min(1).optional().describe("companyInput 的別名，支援傳入 104 公司網址或代碼"),
+    companyId: z.string().min(1).optional().describe("companyInput 的別名，支援傳入 104 公司代碼")
 });
 
 export type SaveCompanyArgs = z.infer<typeof SaveCompanyArgsSchema>;
 
 export async function saveCompany(args: SaveCompanyArgs) {
-    const companyCode = extractCompanyId(args.companyInput);
+    const companyCode = resolveCompanyInput(args);
     if (!companyCode) {
         throw new Error("無法解析公司代碼，請確認輸入是否為正確的 104 公司網址或代碼。");
     }

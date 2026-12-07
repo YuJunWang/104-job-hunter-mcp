@@ -1,8 +1,10 @@
-import { extractJobId, extractCompanyId, isLoginUrl, normalizeJobUrl, isJobContentApiUrl } from '../utils/url';
+import { extractJobId, extractCompanyId, isLoginUrl, normalizeJobUrl, isJobContentApiUrl, resolveJobInput, resolveCompanyInput } from '../utils/url';
 import { resolveAreaCodes } from '../utils/area';
 import { DetailsArgsSchema } from '../tools/details';
 import { ApplyArgsSchema } from '../tools/apply';
 import { LettersArgsSchema } from '../tools/letters';
+import { SaveJobArgsSchema, SaveCompanyArgsSchema } from '../tools/save';
+import { ApplyAnalysisArgsSchema } from '../tools/applyAnalysis';
 
 function assert(condition: boolean, message: string) {
     if (!condition) {
@@ -141,6 +143,23 @@ async function runTests() {
             bad.unknown.length === 1 && bad.unknown[0] === "火星",
             "Unrecognised names must be reported back, not silently dropped"
         );
+
+        // --- Cross-Tool Alias Resolution Tests ---
+        assert(resolveJobInput({ job_url: "9815s" })?.jobId === "9815s", "resolveJobInput accepts job_url");
+        assert(resolveJobInput({ jobUrlOrId: "https://www.104.com.tw/job/9815s" })?.jobId === "9815s", "resolveJobInput accepts jobUrlOrId");
+        assert(resolveJobInput({ jobInput: "9815s" })?.jobId === "9815s", "resolveJobInput accepts jobInput");
+        assert(resolveJobInput({ jobId: "9815s" })?.jobId === "9815s", "resolveJobInput accepts jobId");
+        assert(resolveJobInput({}) === null, "resolveJobInput returns null when all aliases empty");
+
+        assert(resolveCompanyInput({ companyInput: "1a2x6bl55e" }) === "1a2x6bl55e", "resolveCompanyInput accepts companyInput");
+        assert(resolveCompanyInput({ company_url: "https://www.104.com.tw/company/1a2x6bl55e" }) === "1a2x6bl55e", "resolveCompanyInput accepts company_url");
+        assert(resolveCompanyInput({ companyId: "1a2x6bl55e" }) === "1a2x6bl55e", "resolveCompanyInput accepts companyId");
+
+        // All job tool schemas remain plain ZodObjects (.shape exists) and accept any alias
+        assert(typeof ApplyAnalysisArgsSchema.shape === 'object', "ApplyAnalysisArgsSchema preserves .shape");
+        assert(ApplyAnalysisArgsSchema.parse({ job_url: "7bsyk" }).job_url === "7bsyk", "ApplyAnalysisArgsSchema accepts job_url alias");
+        assert(SaveJobArgsSchema.parse({ job_url: "7bsyk" }).job_url === "7bsyk", "SaveJobArgsSchema accepts job_url alias");
+        assert(SaveCompanyArgsSchema.parse({ company_url: "1a2x6bl55e" }).company_url === "1a2x6bl55e", "SaveCompanyArgsSchema accepts company_url alias");
 
         console.log("✅ All URL Utility Tests Passed!");
         process.exit(0);

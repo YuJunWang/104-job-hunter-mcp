@@ -1,19 +1,23 @@
 import { z } from 'zod';
 import { fetchIn104 } from '../browser';
-import { extractJobId } from '../utils/url';
+import { resolveJobInput } from '../utils/url';
 import { slugToJobNo, normalizeApplyAnalysis, ApplyAnalysisResult } from '../utils/applyAnalysis';
 
 export const ApplyAnalysisArgsSchema = z.object({
-    jobUrlOrId: z.string().min(1).describe("104 職缺網址或代碼，例如 'https://www.104.com.tw/job/7bsyk' 或 '7bsyk'")
+    jobUrlOrId: z.string().min(1).optional().describe("104 職缺網址或代碼，例如 'https://www.104.com.tw/job/7bsyk' 或 '7bsyk'"),
+    job_url: z.string().min(1).optional().describe("jobUrlOrId 的別名，支援 104 職缺網址或代碼"),
+    jobInput: z.string().min(1).optional().describe("jobUrlOrId 的別名，支援 104 職缺網址或代碼"),
+    jobId: z.string().min(1).optional().describe("jobUrlOrId 的別名，支援 104 職缺代碼")
 });
 
 export type ApplyAnalysisArgs = z.infer<typeof ApplyAnalysisArgsSchema>;
 
 export async function getApplyAnalysis(args: ApplyAnalysisArgs): Promise<ApplyAnalysisResult> {
-    const slug = extractJobId(args.jobUrlOrId) || args.jobUrlOrId.trim();
-    if (!slug) {
+    const normalized = resolveJobInput(args);
+    if (!normalized) {
         throw new Error("無法解析職缺代碼，請確認輸入是否為正確的 104 職缺網址或代碼。");
     }
+    const slug = normalized.jobId;
 
     const jobNo = slugToJobNo(slug);
 

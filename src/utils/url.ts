@@ -93,3 +93,32 @@ export function isJobContentApiUrl(responseUrl: string, jobId: string): boolean 
     const pattern = new RegExp(`(?:/job/ajax/content/|/api/jobs/)${escaped}(?:[/?#]|$)`, 'i');
     return pattern.test(responseUrl);
 }
+
+export interface JobAliasInput {
+    job_url?: string;
+    jobUrlOrId?: string;
+    jobInput?: string;
+    jobId?: string;
+}
+
+export interface CompanyAliasInput {
+    companyInput?: string;
+    company_url?: string;
+    companyId?: string;
+}
+
+/**
+ * 統一解析跨工具職缺輸入別名（job_url / jobUrlOrId / jobInput / jobId）
+ */
+export function resolveJobInput(args: JobAliasInput): { jobId: string; jobUrl: string } | null {
+    const raw = args.job_url || args.jobUrlOrId || args.jobInput || args.jobId || '';
+    return normalizeJobUrl(raw);
+}
+
+/**
+ * 統一解析跨工具公司輸入別名（companyInput / company_url / companyId）
+ */
+export function resolveCompanyInput(args: CompanyAliasInput): string | null {
+    const raw = args.companyInput || args.company_url || args.companyId || '';
+    return extractCompanyId(raw.trim());
+}

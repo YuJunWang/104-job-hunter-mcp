@@ -1,10 +1,13 @@
 import { getApplicationPage, getBrowserPage } from '../browser';
 import { z } from 'zod';
 import * as path from 'path';
-import { normalizeJobUrl, isJobContentApiUrl } from '../utils/url';
+import { resolveJobInput, isJobContentApiUrl } from '../utils/url';
 
 export const ApplyArgsSchema = z.object({
-    job_url: z.string().min(1).describe("104 職缺頁面網址或職缺代碼"),
+    job_url: z.string().min(1).optional().describe("104 職缺頁面網址或職缺代碼"),
+    jobUrlOrId: z.string().min(1).optional().describe("job_url 的別名，支援 104 職缺網址或代碼"),
+    jobInput: z.string().min(1).optional().describe("job_url 的別名，支援 104 職缺網址或代碼"),
+    jobId: z.string().min(1).optional().describe("job_url 的別名，支援 104 職缺代碼"),
     template_title: z.string().optional().describe("選填。指定選用 104 帳號內的推薦信範本名稱（例如 '系統預設'、'自訂推薦信1' 等）。"),
     cover_letter_text: z.string().optional().describe("選填。自傳或給公司的求職信內容。若提供則會填入並覆蓋推薦信文字框。"),
     dry_run: z.boolean().optional().default(false).describe("Dry run 模式：走完所有步驟但不點送出，並截圖回傳。預設為 false。")
@@ -13,9 +16,9 @@ export const ApplyArgsSchema = z.object({
 export type ApplyArgs = z.infer<typeof ApplyArgsSchema>;
 
 export async function prepareApplication(args: ApplyArgs) {
-    const { job_url, template_title, cover_letter_text, dry_run = false } = args;
+    const { template_title, cover_letter_text, dry_run = false } = args;
 
-    const normalized = normalizeJobUrl(job_url);
+    const normalized = resolveJobInput(args);
     if (!normalized) {
         return { status: "error", error: "無效的 104 職缺網址或代碼" };
     }

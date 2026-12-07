@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { fetchIn104 } from '../browser';
-import { extractCompanyId } from '../utils/url';
+import { resolveCompanyInput } from '../utils/url';
 import { parseApplyRange } from '../utils/applyAnalysis';
 
 export const SearchCompanyArgsSchema = z.object({
@@ -96,8 +96,7 @@ export function normalizeCompanyJobs(jobsPayload: any) {
 }
 
 export async function getCompanyDetail(args: CompanyDetailArgs) {
-    const rawCompany = args.companyInput || args.company_url || args.companyId || '';
-    const companyCode = extractCompanyId(rawCompany);
+    const companyCode = resolveCompanyInput(args);
     if (!companyCode) {
         throw new Error("無法解析公司代碼，請確認輸入是否為正確的 104 公司網址或代碼。");
     }

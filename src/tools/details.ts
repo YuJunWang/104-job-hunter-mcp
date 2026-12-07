@@ -1,6 +1,6 @@
 import { fetchIn104, getBrowserPage, waitForJsonResponseDuringGoto } from '../browser';
 import { z } from 'zod';
-import { normalizeJobUrl, isJobContentApiUrl } from '../utils/url';
+import { resolveJobInput, isJobContentApiUrl } from '../utils/url';
 import { parseApplyRange } from '../utils/applyAnalysis';
 
 export const DetailsArgsSchema = z.object({
@@ -121,8 +121,7 @@ export function normalizeJobDetails(apiData: any, jobId: string = '') {
 }
 
 export async function getJobDetails(args: DetailsArgs) {
-    const rawInput = args.job_url || args.jobUrlOrId || args.jobInput || args.jobId || '';
-    const normalized = normalizeJobUrl(rawInput);
+    const normalized = resolveJobInput(args);
     if (!normalized) {
         return { error: '無效的 104 職缺 URL 或代碼格式，應為 https://www.104.com.tw/job/xxxxx 或職缺代碼' };
     }

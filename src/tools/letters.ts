@@ -1,9 +1,12 @@
 import { getBrowserPage } from '../browser';
 import { z } from 'zod';
-import { isLoginUrl, normalizeJobUrl } from '../utils/url';
+import { isLoginUrl, resolveJobInput } from '../utils/url';
 
 export const LettersArgsSchema = z.object({
-    job_url: z.string().min(1).describe("必填。任一有效的 104 職缺頁面網址或職缺代碼（用於開啟應徵視窗以讀取推薦信範本）。")
+    job_url: z.string().min(1).optional().describe("必填。任一有效的 104 職缺頁面網址或職缺代碼（用於開啟應徵視窗以讀取推薦信範本）。"),
+    jobUrlOrId: z.string().min(1).optional().describe("job_url 的別名，支援 104 職缺網址或代碼"),
+    jobInput: z.string().min(1).optional().describe("job_url 的別名，支援 104 職缺網址或代碼"),
+    jobId: z.string().min(1).optional().describe("job_url 的別名，支援 104 職缺代碼")
 });
 
 export type LettersArgs = z.infer<typeof LettersArgsSchema>;
@@ -21,7 +24,7 @@ export interface CoverLetterTemplate {
  * job_url 為必填，因為需要透過真實職缺的應徵視窗讀取推薦信選單。
  */
 export async function getCoverLetters(args: LettersArgs) {
-    const normalized = normalizeJobUrl(args.job_url);
+    const normalized = resolveJobInput(args);
     if (!normalized) {
         return { error: "無效的 104 職缺網址或代碼" };
     }
